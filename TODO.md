@@ -1,7 +1,8 @@
 # To do
 
 Open work on the website, the studio and the runtime, most valuable first within each group. When something here is
-done, remove it in the same pull request.
+done, remove it in the same pull request. The direction this serves, and the bigger bets, are in
+[ROADMAP.md](ROADMAP.md).
 
 ## Performance
 
@@ -33,12 +34,12 @@ Items marked *(release)* change the published packages, so they ship with the ne
 - [ ] **Entry view from the landing page.** Open with the character picked there, the preview as the main element,
       a few common actions and one next step (customise, create with Claude, export); the full spec and rendering
       controls one click away. Today only the playground link carries the choice (`?c=…&skin=…&anim=…`).
+- [ ] **Favicon on the studio pages.** They have no icon link, so browsers ask for `/favicon.ico` (a 404 in the
+      console); point them at the site's `favicon.svg`.
 
 ## Release and site
 
 - [ ] **Deploys from CI.** Cloudflare secrets for the website workflow, so production no longer depends on a local
       `wrangler deploy`.
 - [ ] **Page title.** A shorter title for the site.
-- [ ] **Template beta.8.** Release astro-project-site 0.1.0-beta.8 (compact header search, blog heading links) and
-      move the site to it; then remove the "Section titled" workaround from `website/src/styles/theme.css`.
 - [ ] **A post on working with Claude.** How the site, the studio and the posts were made with Claude Code.
