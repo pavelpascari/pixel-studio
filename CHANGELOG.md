@@ -54,6 +54,11 @@ anything; each such change is listed under Upgrading.
 ## Site update - 2026-11-28
 
 ### Added
+- **Studio:** import a hand-drawn sprite sheet in the browser (`/apps/studio/import.html`, linked from the
+  studio's bar): drop an Aseprite JSON with its PNG, a PNG grid or a folder of frames and the character plays
+  straight away on its foot line, with what a stage still needs. Set frame rates, speeds and loops per animation and
+  watch a walk cross the floor at its speed, then download the bundle and copy the embed snippet. Nothing is
+  uploaded.
 - **Website:** the footer carries the "Made by P/P" rubber stamp, which links to [P/P Studio](https://ppascari.com).
 
 ## [0.2.0-alpha.4] - 2026-11-23
