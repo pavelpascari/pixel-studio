@@ -1,0 +1,152 @@
+---
+// The site header (`components.Header`): astro-project-site's own header, with a strip above it for two weeks after a
+// release, naming the newest version in CHANGELOG.md with a line about it, and linking to it on /changelog/.
+// Closing it hides it for that version; the next release shows again. Read at build time: nothing to edit by hand.
+//
+// Both headers have a fixed height (the site bar is sticky, Starlight's is fixed), and Starlight takes its nav height
+// from --site-header-height. While the strip shows, <html> has the class `has-release-banner`: the header grows by the
+// strip's height and keeps its own content below it, so every page and anchor offset moves down with it.
+import { SiteHeader } from 'astro-project-site/components';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { parseChangelog, releaseSummary } from '../lib/changelog.mjs';
+
+const SHOW_DAYS = 14;
+const latest = parseChangelog(readFileSync(resolve(process.cwd(), '..', 'CHANGELOG.md'), 'utf8')).find((r) => r.kind === 'release');
+// Until the end of the 14th day after the release (UTC); the page checks it, so a build does not need to be fresh.
+const until = latest?.date ? Date.parse(`${latest.date}T00:00:00Z`) + (SHOW_DAYS + 1) * 864e5 : 0;
+// The release's summary paragraph in CHANGELOG.md, else the first sentence of its first entry (without its part).
+const line = !latest ? '' : latest.summary[0] ? releaseSummary(latest) : releaseSummary(latest).replace(/^[A-Z][A-Za-z]*: /, '').split(/(?<=\.)\s/)[0].replace(/\.$/, '');
+---
+
+{
+  latest && (
+    <>
+      <script is:inline define:vars={{ version: latest.version, until }}>
+        // Before the strip paints: show it only inside its two weeks and if this version was not closed.
+        try {
+          if (Date.now() < until && localStorage.getItem('release-banner-closed') !== version) document.documentElement.classList.add('has-release-banner');
+        } catch {
+          if (Date.now() < until) document.documentElement.classList.add('has-release-banner');
+        }
+      </script>
+      <div class="release-banner" data-version={latest.version}>
+        <a href={`/changelog/#${latest.id}`}>
+          <strong>Pixel Studio {latest.version} is out</strong><span class="line">: {line}</span> <span aria-hidden="true">→</span>
+        </a>
+        <button type="button" class="close" aria-label={`Hide the notice about ${latest.version}`}>
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+        </button>
+      </div>
+    </>
+  )
+}
+<SiteHeader {...Astro.props}>
+  {Astro.slots.has('search') && <slot name="search" slot="search" />}
+  {Astro.slots.has('theme') && <slot name="theme" slot="theme" />}
+  {Astro.slots.has('theme-menu') && <slot name="theme-menu" slot="theme-menu" />}
+</SiteHeader>
+
+<script>
+  for (const banner of document.querySelectorAll<HTMLElement>('.release-banner')) {
+    banner.querySelector('.close')?.addEventListener('click', () => {
+      document.documentElement.classList.remove('has-release-banner');
+      try { localStorage.setItem('release-banner-closed', banner.dataset.version ?? ''); } catch { /* private mode: closed for this page */ }
+      // The button is gone: if it had focus, give it to the header's first link (where the strip was), not the page.
+      if (banner.contains(document.activeElement)) [...(banner.parentElement?.querySelectorAll('a') ?? [])].find((a) => !banner.contains(a))?.focus();
+    });
+  }
+</script>
+
+<style>
+  .release-banner {
+    display: none;
+  }
+  :global(html.has-release-banner) {
+    --release-banner-height: 2.25rem;
+    --site-header-height: calc(3.5rem + var(--release-banner-height));
+  }
+  :global(html.has-release-banner) .release-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    height: var(--release-banner-height);
+    padding-inline: 1rem 0.25rem;
+    background: var(--site-accent);
+    color: var(--site-bg);
+    font-size: 0.875rem;
+    line-height: 1.2;
+    z-index: 1;
+  }
+  .release-banner a {
+    flex: 1;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+  }
+  .release-banner a:hover strong,
+  .release-banner a:focus-visible strong {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .release-banner a:focus-visible,
+  .close:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+    border-radius: 4px;
+  }
+  .close {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .close:hover {
+    background: color-mix(in oklab, currentColor 12%, transparent);
+  }
+  @media (max-width: 40rem) {
+    .line {
+      display: none; /* phones: the version only; the line is on the changelog */
+    }
+  }
+  @media (pointer: coarse) {
+    .close {
+      width: 2.25rem;
+      height: 2.25rem;
+    }
+  }
+
+  /* Each header keeps its own content below the strip. The site bar (sticky) and Starlight's header (fixed) are both
+     positioned, so the strip sits at the top of whichever one holds it. */
+  :global(html.has-release-banner .site-bar) {
+    padding-top: calc(0.75rem + var(--release-banner-height));
+  }
+  :global(html.has-release-banner header.header) {
+    padding-top: calc(var(--sl-nav-pad-y) + var(--release-banner-height));
+  }
+  /* Starlight's menu button centres itself on the nav height: centre it on the bar under the strip instead. */
+  :global(html.has-release-banner .sl-menu-button) {
+    top: calc(var(--release-banner-height) + (var(--sl-nav-height) - var(--release-banner-height) - var(--sl-menu-button-size)) / 2);
+  }
+  @media print {
+    :global(html.has-release-banner) {
+      --release-banner-height: 0px;
+    }
+    .release-banner {
+      display: none !important;
+    }
+  }
+</style>

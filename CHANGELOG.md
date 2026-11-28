@@ -36,6 +36,8 @@ anything; each such change is listed under Upgrading.
 
 ## [0.2.0-alpha.5] - 2026-11-28
 
+Hand-drawn sprite sheets play like generated characters: `pixel import` turns them into bundles.
+
 ### Added
 - **CLI:** `pixel import` turns a hand-drawn sprite sheet into a bundle that `<pixel-sprite>` and `<pixel-stage>`
   play like a generated character. It reads Aseprite JSON sheets (also from LibreSprite, TexturePacker and
@@ -54,6 +56,8 @@ anything; each such change is listed under Upgrading.
 ## Site update - 2026-11-28
 
 ### Added
+- **Website:** for two weeks after a release, a strip above the header says which version is out and links to
+  what changed in it. Closing it hides it until the next release.
 - **Website:** the footer carries the "Made by P/P" rubber stamp, which links to [P/P Studio](https://ppascari.com).
 
 ## [0.2.0-alpha.4] - 2026-11-23

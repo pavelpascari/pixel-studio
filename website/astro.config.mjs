@@ -82,8 +82,9 @@ export default defineConfig({
       linksValidator: { exclude: ['/changelog', '/changelog/', '/changelog/#*', '/changelog/rss.xml'] },
       // from LICENSE
       footer: { note: 'Released under the MIT licence.' },
-      // The footer with the "Made by P/P" rubber stamp beside it (the built-in footer, wrapped).
-      components: { Footer: './src/components/Footer.astro' },
+      // The footer with the "Made by P/P" rubber stamp beside it, and the header with a strip about the newest
+      // release for two weeks after it (both the built-in components, wrapped).
+      components: { Footer: './src/components/Footer.astro', Header: './src/components/Header.astro' },
       // A default social image (1200×630) in public/:
       // ogImage: '/og.png',
     }),

@@ -98,6 +98,10 @@ and is read by people deciding whether to update. Write each entry so they can a
 - One entry per change, a few lines at most; continuation lines are indented by two spaces. Don't add headings
   other than `## [Unreleased]`, `## [version] - YYYY-MM-DD`, `## Site update - YYYY-MM-DD` and the `###` sections:
   the release workflow and the site read them. Keep `## [Unreleased]` at the top, even when it is empty.
+- **Give a release a one-line summary** when you release it: a paragraph right under `## [version] - date`, before
+  the first `###`. For two weeks the site shows it in a strip above the header ("Pixel Studio 0.2.0-alpha.5 is out:
+  …", linking to the release on /changelog/), and the RSS feed uses it as the description. Keep it to one short
+  sentence. Without one, the strip shows the first sentence of the first entry.
 
 New figures, examples and motion presets are very welcome: see "Writing a new figure" in
 [docs/figures.md](packages/pixel-studio/docs/figures.md). Characters you contribute must be your own designs, not
