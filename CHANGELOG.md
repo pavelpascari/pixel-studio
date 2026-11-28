@@ -56,6 +56,11 @@ Hand-drawn sprite sheets play like generated characters: `pixel import` turns th
 ## Site update - 2026-11-28
 
 ### Added
+- **Studio:** import a hand-drawn sprite sheet in the browser (`/apps/studio/import.html`, linked from the
+  studio's bar): drop an Aseprite JSON with its PNG, a PNG grid or a folder of frames and the character plays
+  straight away on its foot line, with what a stage still needs. Set frame rates, speeds and loops per animation and
+  watch a walk cross the floor at its speed, then download the bundle and copy the embed snippet. Nothing is
+  uploaded.
 - **Website:** for two weeks after a release, a strip above the header says which version is out and links to
   what changed in it. Closing it hides it until the next release.
 - **Website:** the footer carries the "Made by P/P" rubber stamp, which links to [P/P Studio](https://ppascari.com).
