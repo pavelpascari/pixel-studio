@@ -1727,7 +1727,17 @@ export class PixelActor extends Base {
           if (p.x1 < q.x1 - W * 0.4) { takeoff = q.x1 - W * 0.6; land = q.x1 + W * 0.35; }
           else if (p.x2 > q.x2 + W * 0.4) { takeoff = q.x2 + W * 0.6; land = q.x2 - W * 0.35; }
           else continue;
-        } else continue;   // below and overlapping: dropping is the way down
+        } else {
+          // q is below and overlaps: hop down onto it where nothing is in between (a section rule over a row of
+          // cards, say), from either end of the overlap so the route takes the nearer one. Walking off the end of
+          // p would miss q when p is as wide as it or wider.
+          const x1 = Math.max(p.x1, q.x1) + W * 0.35, x2 = Math.min(p.x2, q.x2) - W * 0.35;
+          if (q.x2 - q.x1 < W * 0.5) continue;
+          for (const x of x2 < x1 ? [] : x2 - x1 < W ? [(x1 + x2) / 2] : [x1, x2]) {
+            if (w.below(x, p.y + 1, p) === q) out.push({ kind: 'jump', from: p, to: q, takeoff: x, land: x });
+          }
+          continue;
+        }
         if (Math.abs(land - takeoff) > maxX || q.x2 - q.x1 < W * 0.5) continue;
         out.push({ kind: 'jump', from: p, to: q, takeoff: clampTo(p, takeoff, 0), land: clampTo(q, land, W * 0.2) });
       }

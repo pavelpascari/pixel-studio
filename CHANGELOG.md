@@ -34,6 +34,12 @@ anything; each such change is listed under Upgrading.
 
 ## [Unreleased]
 
+### Fixed
+- **Runtime:** a `<pixel-actor>` could not get down onto a surface directly below the one it stood on when the upper
+  one was as wide or wider, such as a section rule above a row of cards: walking off either end missed it, so
+  `goTo` and scenes sending it there gave up. It now hops straight down, from whichever end of the overlap is
+  nearer, as long as nothing is in between.
+
 ## [0.2.0-alpha.5] - 2026-11-28
 
 Hand-drawn sprite sheets play like generated characters: `pixel import` turns them into bundles.

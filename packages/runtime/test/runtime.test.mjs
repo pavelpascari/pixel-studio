@@ -370,3 +370,33 @@ test('scenes keep short event names: actor and stage events map to their pixel- 
   for (const n of ['drop', 'tap', 'click']) assert.equal(sceneEventName(n, false), n, n);
   assert.deepEqual([...SPRITE_EVENTS].sort(), ['burst', 'calm', 'end', 'error', 'event', 'ready', 'statechange']);
 });
+
+// ---------- routes ----------
+import { PixelActor, World } from '../src/pixel-stage.js';
+
+/** An actor 96 px tall standing at x on platform `on`, in a world of `platforms` (plus the floor). */
+function standing(platforms, on, x) {
+  const w = Object.assign(Object.create(World.prototype), { platforms, items: [] });
+  const a = Object.assign(Object.create(PixelActor.prototype), { W: 96, H: 96, x, y: on.y, platform: on, anims: { jump: 1 } });
+  a.can = (what) => what === 'jump';
+  return { a, w };
+}
+
+test('route: hops down onto a platform below that the one it stands on covers (a rule over a row of cards)', () => {
+  const rule = { x1: 100, x2: 1160, y: 900 };
+  const cards = [[100, 440], [470, 800], [830, 1160]].map(([x1, x2]) => ({ x1, x2, y: 1110 }));
+  const floor = { x1: 0, x2: 1280, y: 3000, floor: true };
+  const { a, w } = standing([rule, ...cards, floor], rule, 200);
+  const path = a._route(cards[2], 1000, w);
+  assert.ok(path, 'there is a way down');
+  const jumps = path.filter((s) => s.type === 'jump');
+  assert.equal(jumps.length, 1, 'one hop, straight onto the card, not across the others');
+  assert.equal(jumps[0].p, cards[2]);
+  assert.ok(jumps[0].x >= cards[2].x1 && jumps[0].x <= cards[2].x2, 'lands on the card');
+  assert.ok(jumps[0].x < 1000, 'from the nearer end of the overlap');
+
+  // Something in between (a heading's surface over the card): no hop through it.
+  const between = { x1: 100, x2: 1160, y: 1000 };
+  const blocked = standing([rule, between, cards[2], floor], rule, 200);
+  assert.ok(!blocked.a._links(rule, blocked.w).some((l) => l.to === cards[2]), 'no hop through another platform');
+});
