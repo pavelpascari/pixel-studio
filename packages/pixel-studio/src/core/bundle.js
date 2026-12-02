@@ -146,7 +146,7 @@ export function keepViews(compiled, views) {
 export const STAGE_ROLES = Object.freeze({
   idle: ['idle'], walk: ['walk', 'waddle', 'trot', 'travel'], run: ['run', 'trot', 'travel', 'walk', 'waddle'],
   rush: ['rush'], jump: ['jump'], fall: ['fall'], sit: ['sit'], duck: ['duck', 'sneak'], peek: ['peek'], climb: ['climb'],
-  react: ['honk', 'wave', 'hop'],
+  react: ['honk', 'wave', 'hop'], fly: ['fly'],
 });
 
 // Generated per view: the turns and the ¾ look. Every other "x@view" is the view's version of "x".

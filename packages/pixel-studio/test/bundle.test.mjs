@@ -38,7 +38,7 @@ test('selectAnimations: the named ones plus their views, the views\' turns and t
 test('selectAnimations: "stage" keeps the animation <pixel-stage> plays for each role the character has', async () => {
   const fox = await load('fox'), slime = await load('slime');
   const own = (c, list) => selectAnimations(c, list).filter((n) => !n.includes('@') && !n.includes('>'));
-  assert.deepEqual(own(await goose(), ['stage']), ['idle', 'waddle', 'run', 'rush', 'honk', 'jump', 'fall', 'sit', 'duck', 'peek', 'climb']);
+  assert.deepEqual(own(await goose(), ['stage']), ['idle', 'waddle', 'run', 'rush', 'honk', 'jump', 'fall', 'sit', 'duck', 'peek', 'climb', 'fly']);
   assert.deepEqual(own(fox, ['stage']), ['idle', 'walk', 'trot', 'jump', 'fall', 'duck', 'peek'], 'fox runs with its trot; gallop and leap go');
   assert.deepEqual(own(slime, ['stage']), ['idle', 'hop', 'travel', 'fall', 'peek'], 'slime walks and runs with travel, reacts with a hop');
   assert.deepEqual(own(await goose(), ['stage', 'hack']).slice(-1), ['hack'], 'a preset and names combine');
