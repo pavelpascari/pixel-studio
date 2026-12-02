@@ -34,6 +34,10 @@ anything; each such change is listed under Upgrading.
 
 ## [Unreleased]
 
+## [0.2.0-alpha.6] - 2026-12-02
+
+Characters fly back after a slow scroll, fall out of a portal after a fast one, and chase things with `follow()`.
+
 ### Added
 - **Runtime:** a `<pixel-actor>` with `keep-in-view` flies back into view after a slow scroll when the reader has
   gone too far for it to run, up or down, if its bundle has a `fly` animation. After a fast scroll it still drops
