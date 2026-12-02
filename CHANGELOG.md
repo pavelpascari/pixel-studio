@@ -34,6 +34,16 @@ anything; each such change is listed under Upgrading.
 
 ## [Unreleased]
 
+### Added
+- **Runtime:** a `<pixel-actor>` with `keep-in-view` flies back into view after a slow scroll when the reader has
+  gone too far for it to run, up or down, if its bundle has a `fly` animation. After a fast scroll it still drops
+  in from the top of the screen. `fly` is a new behaviour, on by default; leave it out of `behaviours` to keep the
+  old way.
+- **Runtime:** `drop-in="portal"` on a `<pixel-actor>` makes it drop in out of a portal that opens near the top of
+  the screen, instead of falling from above it. Style the portal with `pixel-stage::part(portal)`.
+- **Runtime:** `pixel-catchup` says how the character comes back: `detail.how` is `run`, `fly` or `drop`.
+  `catchUp({fast: true})` comes back as after a fast scroll.
+
 ### Fixed
 - **Runtime:** a `<pixel-actor>` could not get down onto a surface directly below the one it stood on when the upper
   one was as wide or wider, such as a section rule above a row of cards: walking off either end missed it, so

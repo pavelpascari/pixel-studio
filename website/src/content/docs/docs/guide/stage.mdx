@@ -65,13 +65,13 @@ Tap or click a character to shoo it; press and hold one (or drag it with a mouse
 
 ## Staying in sight
 
-Give a character `keep-in-view` and it follows the reader: after a scroll settles, it runs back if it is close (at 2.5× speed, feet still planted), or drops in from the top of the screen onto a visible surface. The stage also reports scroll speed, so a page can react to fast scrolling. Try it on the [demo page](/apps/demo/stage.html), which is long enough to scroll.
+Give a character `keep-in-view` and it follows the reader: after a scroll settles, it runs back if it is close (at 2.5× speed, feet still planted). Further away it flies back if it has a `fly` animation and the reader scrolled slowly; after a fast scroll it drops in from the top of the screen onto a visible surface, out of a portal with `drop-in="portal"`. The stage also reports scroll speed, so a page can react to fast scrolling. Try it on the [demo page](/apps/demo/stage.html), which is long enough to scroll.
 
 ```js
 <pixel-actor src="goose.bundle.json" size="64" keep-in-view></pixel-actor>
 
 stage.addEventListener('pixel-fastscroll', (e) => goose.say('wait for me!'));   // e.detail.speed in px/s
-goose.addEventListener('pixel-catchup', () => console.log('coming back'));
+goose.addEventListener('pixel-catchup', (e) => console.log('coming back:', e.detail.how));   // run, fly or drop
 goose.addEventListener('pixel-burst', (e) => console.log('rage taps', e.detail.count));   // tapping fast makes it panic
 ```
 

@@ -400,3 +400,64 @@ test('route: hops down onto a platform below that the one it stands on covers (a
   const blocked = standing([rule, between, cards[2], floor], rule, 200);
   assert.ok(!blocked.a._links(rule, blocked.w).some((l) => l.to === cards[2]), 'no hop through another platform');
 });
+
+/** An actor that can fly and keeps in view, standing on `on`, with the viewport at `vp` (stage coordinates). */
+function catching(platforms, on, x, vp, attrs = {}) {
+  const { a, w } = standing(platforms, on, x);
+  globalThis.innerHeight = vp.b - vp.t;
+  const events = [], portals = [];
+  w.viewport = () => vp;
+  Object.assign(a, {
+    anims: { jump: 1, fly: 'fly', fall: 'fall', idle: 'idle' },
+    sprite: { groundOffset: 96 },
+    _ready: true,
+    dispatchEvent: (e) => events.push(e),
+    getAttribute: (n) => attrs[n] ?? null,
+    _setActivity(s) { this.activity = s; },
+    _play() {},
+    _boost() {},
+  });
+  a.can = (what) => what === 'jump' || what === 'fly';
+  Object.defineProperty(a, 'stage', { value: { world: w, _openPortal: (px, py, width) => { portals.push({ px, py, width }); return { close() {} }; } } });
+  const how = () => events.filter((e) => e.type === 'pixel-catchup').map((e) => e.detail.how);
+  return { a, w, how, portals };
+}
+
+test('catchUp: flies back after a slow scroll, drops in after a fast one (out of a portal with drop-in="portal")', () => {
+  // Scrolled up: the goose is on a rule far below the screen; a card is on screen above it.
+  const card = { x1: 100, x2: 440, y: 400 }, low = { x1: 100, x2: 1160, y: 2400 }, floor = { x1: 0, x2: 1280, y: 3000, floor: true };
+  const vp = { t: 0, b: 900, l: 0, r: 1280 };
+
+  const slow = catching([card, low, floor], low, 300, vp);
+  assert.equal(slow.a.catchUp(), 'fly');
+  assert.deepEqual(slow.how(), ['fly']);
+  assert.equal(slow.a.plan[0].type, 'fly');
+  assert.equal(slow.a.plan[0].p, card);
+
+  const fast = catching([card, low, floor], low, 300, vp);
+  assert.equal(fast.a.catchUp({ fast: true }), 'drop');
+  assert.equal(fast.a.activity, 'falling');
+  assert.ok(fast.a.y < vp.t, 'falls in from above the screen');
+  assert.equal(fast.portals.length, 0);
+
+  const portal = catching([card, low, floor], low, 300, vp, { 'drop-in': 'portal' });
+  assert.equal(portal.a.catchUp({ fast: true }), 'drop');
+  assert.equal(portal.portals.length, 1, 'a portal opens');
+  const { py } = portal.portals[0];
+  assert.ok(py > vp.t && py < card.y, 'on screen, above where it lands');
+  assert.ok(portal.a.y <= py, 'starting hidden above the portal line');
+});
+
+test('fly: lands exactly on the target spot, with a rise on the way', () => {
+  const card = { x1: 100, x2: 440, y: 400 }, low = { x1: 100, x2: 1160, y: 2400 };
+  const { a } = catching([card, low], low, 300, { t: 0, b: 900, l: 0, r: 1280 });
+  const st = { type: 'fly', p: card, x: 250, t: 0 };
+  let done = false, minY = Infinity, steps = 0;
+  while (!done && steps++ < 1000) { done = a._do_fly(st, 1 / 60); minY = Math.min(minY, a.y); }
+  assert.ok(done, 'arrives');
+  assert.equal(a.x, 250);
+  assert.equal(a.y, card.y);
+  assert.equal(a.platform, card);
+  assert.ok(steps / 60 <= 2.5, 'in at most about 2.4 s');
+  assert.ok(minY >= card.y - 96 * 1.5 - 1, 'the rise is at most one and a half heights above the line');
+});

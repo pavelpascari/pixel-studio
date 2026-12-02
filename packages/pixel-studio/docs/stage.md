@@ -82,13 +82,14 @@ Layout tips, learned building the demo:
 |---|---|---|
 | `src`, `size`, `alt`, `skin` | `size` 64 | Passed to the inner `<pixel-sprite>`. Changing `size` on a live character works: its speed, jumps and hit area follow the new box. |
 | `start` | a platform on screen | CSS selector of the element to stand on first. |
-| `keep-in-view` | off | Stay in sight: when the reader scrolls the character off-screen, it comes back once scrolling settles. Close by, it runs there at 2.5× speed (feet still planted); further away, it drops in from the top of the screen onto a visible surface. |
-| `behaviours` | `wander sit hide climb jump gaze` | What it may choose to do on its own. Behaviours the bundle cannot do (no `climb` animation, …) are skipped. `gaze`: now and then look at the reader (turn its head, or turn round), for characters with a front view. |
+| `keep-in-view` | off | Stay in sight: when the reader scrolls the character off-screen, it comes back once scrolling settles. Close by, it runs there at 2.5× speed (feet still planted). Further away, after a slow scroll, a character with a `fly` animation flies there, up or down, over anything in the way; after a fast scroll (more than a screen and a half per second), or without `fly`, it drops in from the top of the screen onto a visible surface. |
+| `drop-in` | `plain` | How it drops in: `plain` falls from just above the top of the screen; `portal` opens a hole just below the top of the screen and falls out of it (style it with `pixel-stage::part(portal)`). |
+| `behaviours` | `wander sit hide climb jump gaze fly` | What it may choose to do on its own. Behaviours the bundle cannot do (no `climb` animation, …) are skipped. `gaze`: now and then look at the reader (turn its head, or turn round), for characters with a front view. `fly`: fly back into view after a slow scroll (see `keep-in-view`). |
 | `anims` | automatic | Map roles to animation names when the defaults don't find them: `anims="walk=waddle run=gallop"`. |
 
 Animation roles and the names looked up for each, in order (an `anims` entry is tried first): idle `idle`; walk
 `walk waddle trot travel`; run `run trot travel walk waddle`; rush `rush`; jump `jump`; fall `fall`; sit `sit`; duck
-`duck sneak`; peek `peek`; climb `climb`; react `honk wave hop`. A character without a run uses its walk to run, and
+`duck sneak`; peek `peek`; climb `climb`; react `honk wave hop`; fly `fly`. A character without a run uses its walk to run, and
 without an `idle` the bundle's first animation. `rush` is optional: the run used in a hurry (see `hurry()`).
 
 ## JavaScript API
@@ -113,7 +114,7 @@ stage.world.invalidate();                                          // after movi
 | `actor.hideBehind(element)` | Go behind a `data-pixel-hide` element. |
 | `actor.perform(name, {ms})` | Play one of the bundle's own animations in place (a one-shot until it ends, a loop for `ms`, default 2400), then carry on. Waits if the character is in the air. Returns false for an unknown animation. |
 | `actor.say(text, ms)` | Show a speech bubble, placed with the bundle's `beak` or `head` attachment point. |
-| `actor.catchUp()` | Come back into view now, the way `keep-in-view` does. Returns `'run'`, `'drop'` or `null` (nothing visible to stand on). |
+| `actor.catchUp({fast})` | Come back into view now, the way `keep-in-view` does; `fast: true` as after a fast scroll (no flying). Returns `'run'`, `'fly'`, `'drop'` or `null` (nothing visible to stand on). |
 | `actor.shoo(from?)` | React (`honk`, `wave`, …) and run to the farthest reachable place on screen. Tapping a character does this. |
 | `actor.run(action, ...args)` | The orders above as promises, for scripts: `await actor.run('goTo', el, {then: 'sit'})`, `run('hideBehind', el)`, `run('perform', name, {ms})`, `run('shoo', from?)`, `run('pickUp', el)`, `run('drop', how)`, `run('exit', side)`, `run('enter', from)`. Resolves `true` once carried out (arrived, sitting, hidden, played), `false` if impossible or interrupted (a tap, a drag, another order to the same character). |
 | `actor.say(text, ms)` → Promise | Resolves when the bubble goes away. |
@@ -125,7 +126,7 @@ stage.world.invalidate();                                          // after movi
 | `actor.exit('left' \| 'right' \| 'auto')` | Leave the screen by that edge: along a surface that reaches it, or with a leap from the end of one. Off screen it is hidden (`offstage` attribute); anything carried is delivered (`pixel-deliver` event; the original stays hidden). Undirected characters come back on their own after 5–9 s. |
 | `actor.enter('left' \| 'right' \| 'top' \| 'auto' \| element)` | Come back: walk in from a side along a visible surface that reaches it, or drop in from the top (onto the element's surface if given). |
 | `actor.directed` | `directed` attribute: the character does nothing on its own between orders and stays seated or hidden until told otherwise. Scenes set it on their cast while they play. |
-| `actor.activity` | What it is doing: `idle`, `walking`, `running`, `jumping`, `falling`, `climbing`, `sitting`, `hiding`, `startled`, `dragged`, `performing`, `picking up`, `leaving`, `offstage`. |
+| `actor.activity` | What it is doing: `idle`, `walking`, `running`, `jumping`, `flying`, `falling`, `climbing`, `sitting`, `hiding`, `startled`, `dragged`, `performing`, `picking up`, `leaving`, `offstage`. |
 | `actor.sprite` | The inner `<pixel-sprite>` (listen on it for `pixel-event`; `point()`, …). Its events stay inside the actor (see [Events](#events)). |
 | events | See [Events](#events): `pixel-activity`, `pixel-land`, `pixel-arrive`, `pixel-tap`, `pixel-burst`, `pixel-calm`, `pixel-catchup`, `pixel-pickup`, `pixel-drop`, `pixel-deliver`, `pixel-exit`, `pixel-enter`. |
 | `stage.actors`, `stage.pause()`, `stage.resume()`, `stage.paused`, `stage.world` | |
@@ -157,7 +158,7 @@ with `pixel-`; `e.target` is the actor (or the stage).
 | actor | `pixel-throw` | `{vx, vy, pointerType}` | The reader let go: it flies at `vx`, `vy` px/s (0, 0 when it was let go still, or when the browser took the pointer). |
 | actor | `pixel-arrive` | none | The end of a `goTo`. |
 | actor | `pixel-land` | none | Landed from a jump or a fall. |
-| actor | `pixel-catchup` | `{from: {x, y}}` | Coming back into view (`keep-in-view`, `catchUp()`); `from` is where it was. |
+| actor | `pixel-catchup` | `{from: {x, y}, how}` | Coming back into view (`keep-in-view`, `catchUp()`); `from` is where it was, `how` is `run`, `fly` or `drop`. |
 | actor | `pixel-pickup`, `pixel-deliver` | `{prop}` | Picked an element up; carried it off screen. |
 | actor | `pixel-drop` | `{prop, how}` | Put it down (`here` or `back`). |
 | actor | `pixel-exit`, `pixel-enter` | none | Left the screen; came back. |
@@ -192,6 +193,7 @@ The elements expose shadow parts:
 | part | element |
 |---|---|
 | `pixel-stage::part(control)` | The pause button. |
+| `pixel-stage::part(portal)` | A portal a character drops in through (`drop-in="portal"`): a flat ellipse, `#171714` by default. |
 | `pixel-actor::part(sprite)` | The inner `<pixel-sprite>`. |
 | `pixel-actor::part(bubble)` | The speech bubble (white, 2 px dark border, 12 px system font by default). |
 

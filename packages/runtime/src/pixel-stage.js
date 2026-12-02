@@ -36,7 +36,9 @@
 //                               no touch listeners: the 0.2 behaviour) | off (no picking up; taps still shoo)
 // Actor attributes:  src, size (default 64), alt, start (selector to stand on first), keep-in-view (come
 //                    back when scrolled out of sight: run there, or drop in from the top of the screen),
-//                    behaviours (default "wander sit hide climb jump"), anims ("walk=waddle run=run ...")
+//                    drop-in = plain (default) | portal: how it comes back from far away (keep-in-view) after a fast
+//                    scroll: falling in from the top of the screen, or out of a portal that opens there
+//                    behaviours (default "wander sit hide climb jump gaze fly"), anims ("walk=waddle run=run ...")
 // JS:  stage.actors, stage.pause(), stage.resume(), stage.paused, stage.world.invalidate(), stage.scrollSpeed;
 //      stage events 'pixel-fastscroll' {speed} and 'pixel-scrollsettle'
 //      actor.goTo(element | {x, y}, {then: 'sit' | 'hide' | 'idle'}), actor.hideBehind(el), actor.say(text, ms),
@@ -161,14 +163,14 @@ const CARRY_POINTS = ['carry', 'beak', 'handR', 'hand', 'nose', 'head', 'top'];
 const ROLES = {
   idle: ['idle'], walk: ['walk', 'waddle', 'trot', 'travel'], run: ['run', 'trot', 'travel', 'walk', 'waddle'],
   rush: ['rush'], jump: ['jump'], fall: ['fall'], sit: ['sit'], duck: ['duck', 'sneak'], peek: ['peek'], climb: ['climb'],
-  react: ['honk', 'wave', 'hop'],
+  react: ['honk', 'wave', 'hop'], fly: ['fly'],
 };
 // Views: a character whose bundle has "<anim>@front" / "@back" animations (a spec with "views") can face
 // the viewer or turn its back. Moving along the page is always seen from the side: these steps turn back first.
 const VIEWS = { viewer: 'front', front: 'front', away: 'back', back: 'back', side: 'side' };
-const SIDE_STEPS = new Set(['walk', 'leave', 'jump', 'climb']);
-const SIDE_ROLES = new Set(['walk', 'run', 'rush', 'climb', 'jump', 'fall']);
-const DEFAULT_BEHAVIOURS = 'wander sit hide climb jump gaze';
+const SIDE_STEPS = new Set(['walk', 'leave', 'jump', 'climb', 'fly']);
+const SIDE_ROLES = new Set(['walk', 'run', 'rush', 'climb', 'jump', 'fall', 'fly']);
+const DEFAULT_BEHAVIOURS = 'wander sit hide climb jump gaze fly';
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (xs) => xs[(Math.random() * xs.length) | 0];
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -300,14 +302,31 @@ export class PixelStage extends Base {
       :host([controls=bottom-left]) button{left:12px;bottom:calc(12px + env(safe-area-inset-bottom))}
       :host([controls=top-right]) button{right:12px;top:12px}
       :host([controls=top-left]) button{left:12px;top:12px}
+      .portal{position:absolute;z-index:0;border-radius:50%;background:#171714;transform:translate(-50%,-50%) scale(0,0);transition:transform .16s ease-out}
+      .portal.open{transform:translate(-50%,-50%) scale(1,1)}
     </style><div class="layer" aria-hidden="true"><slot></slot></div><button type="button" part="control"></button>`;
     this._button = root.querySelector('button');
+    this._layer = root.querySelector('.layer');
     this._button.addEventListener('click', () => (this.paused ? this.resume() : this.pause()));
     this.world = new World(this);
     this._tick = (dt) => this.tick(dt);
   }
 
   get actors() { return [...this.querySelectorAll('pixel-actor')]; }
+
+  /**
+   * Open a portal: a flat hole `width` wide centred on (x, y), in stage coordinates, behind the characters.
+   * Style it with ::part(portal). Returns {close()}.
+   */
+  _openPortal(x, y, width) {
+    const el = document.createElement('div');
+    el.className = 'portal';
+    el.setAttribute('part', 'portal');
+    Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${Math.round(width * 0.28)}px` });
+    this._layer.append(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open')));
+    return { close: () => { el.classList.remove('open'); setTimeout(() => el.remove(), 250); } };
+  }
 
   /** The scene playing now ({name, finished, stop}) or null. */
   get scene() { return this._scene ?? null; }
@@ -533,8 +552,9 @@ export class PixelStage extends Base {
     this.scrollSpeed = 0;
     const settle = () => {
       this.scrollSpeed = 0;
+      const wasFast = fast;
       if (fast) { fast = false; emit(this, 'scrollsettle'); }
-      for (const a of this.actors) a._checkInView?.(this.world, true);
+      for (const a of this.actors) a._checkInView?.(this.world, true, wasFast);
     };
     const onScroll = () => {
       const t = performance.now(), dt = Math.max(1, t - lastT);
@@ -769,7 +789,7 @@ export class PixelActor extends Base {
     const allowed = (this.getAttribute('behaviours') || DEFAULT_BEHAVIOURS).split(/\s+/);
     this.can = (what) => allowed.includes(what) && (
       what === 'jump' ? !!this._jumpTimes() : what === 'climb' ? !!(this.anims.climb && b.animations[this.anims.climb].speedY) :
-        what === 'sit' ? !!this.anims.sit : what === 'hide' ? !!(this.anims.duck || this.anims.idle) : true);
+        what === 'sit' ? !!this.anims.sit : what === 'fly' ? !!this.anims.fly : what === 'hide' ? !!(this.anims.duck || this.anims.idle) : true);
     this.W = this.sprite.displaySize.width; this.H = this.sprite.displaySize.height;
     this._endTurn(); this.view = 'side';
     this._ready = true;
@@ -1164,7 +1184,7 @@ export class PixelActor extends Base {
    * boost (feet still planted); far → drop in from the top of the screen onto a visible surface.
    * Checked a few times a second and whenever scrolling settles; never in the middle of a fast scroll.
    */
-  _checkInView(w, settled = false) {
+  _checkInView(w, settled = false, fast = false) {
     if (!this.hasAttribute('keep-in-view') || this.offstage || this.activity === 'leaving' || this._step?.free || !this._ready || !this._placed || this._still || this._busy() || (this._catching ?? 0) > performance.now()) return;
     const now = performance.now();
     if (!settled && now - (this._lastViewCheck ?? 0) < 300) return;
@@ -1172,11 +1192,15 @@ export class PixelActor extends Base {
     if (!settled && Math.abs(this.stage?.scrollSpeed ?? 0) > 50) return;   // let the reader finish scrolling
     const vp = w.viewport(), m = this.H * 0.25;
     const top = this.y - (this.sprite.groundOffset ?? this.H), out = this.y < vp.t + m || top > vp.b - m || this.x < vp.l || this.x > vp.r;
-    if (out) this.catchUp();
+    if (out) this.catchUp({ fast });
   }
 
-  /** Come back into view now (see keep-in-view). Returns how: 'run', 'drop' or null. */
-  catchUp() {
+  /**
+   * Come back into view now (see keep-in-view). Near enough, it runs there; further, it flies if it can, unless the
+   * reader scrolled fast (`fast`); otherwise it drops in from the top of the screen (out of a portal with
+   * drop-in="portal"). Returns how: 'run', 'fly', 'drop' or null.
+   */
+  catchUp({ fast = false } = {}) {
     const w = this.stage?.world;
     if (!w || !this._ready) return null;
     const vp = w.viewport();
@@ -1186,7 +1210,7 @@ export class PixelActor extends Base {
     const near = (p) => Math.abs(p.y - this.y) + Math.abs(Math.max(p.x1, Math.min(p.x2, this.x)) - this.x);
     const target = visible.sort((a, b) => near(a) - near(b))[0];
     const x = clampTo(target, Math.max(vp.l + this.W, Math.min(vp.r - this.W, this.x)), this.W * 0.5);
-    emit(this, 'catchup', { from: { x: this.x, y: this.y } });
+    const from = { x: this.x, y: this.y };
     this._catching = performance.now() + 10000;   // at most this long, even if the plan is abandoned
     const done = () => { this._catching = 0; this._boost(1, 'catchup'); };
     clearTimeout(this._catchTimer);
@@ -1196,17 +1220,61 @@ export class PixelActor extends Base {
       this._boost(2.5, 'catchup');
       this.plan = [...path, { type: 'call', fn: done }, { type: 'idle', ms: 800 }];
       this._step = null;
+      emit(this, 'catchup', { from, how: 'run' });
       return 'run';
     }
-    // Too far to run: drop in from just above the top of the screen.
+    // Too far to run, and the reader is taking their time: fly there (up or down), from wherever it is.
+    if (!fast && this.can('fly') && this.platform && Math.abs(target.y - this.y) < innerHeight * 2.5) {
+      this.plan = [{ type: 'fly', p: target, x }, { type: 'call', fn: done }, { type: 'idle', ms: 800 }];
+      this._step = null;
+      emit(this, 'catchup', { from, how: 'fly' });
+      return 'fly';
+    }
+    // Drop in from the top of the screen: from just above it, or out of a portal that opens just below it.
     this.plan = [{ type: 'call', fn: done }];
     this._step = null;
     this.x = x;
-    this.y = vp.t - 4;
     this.facing = x > (vp.l + vp.r) / 2 ? -1 : 1;
-    this._fall(0);
-    this._vy = this.H * 4;
+    const portal = this.getAttribute('drop-in') === 'portal' && this.stage?._openPortal;
+    if (portal) {
+      // The hole's line is a little below the top of the screen; the character starts just above it, hidden by
+      // the clip in _write, and falls out through it.
+      const line = Math.min(vp.t + this.H * 0.9, target.y - this.H * 1.2);
+      this.y = line - this.H + (this.sprite.groundOffset ?? this.H) - 1;
+      this._emerge = { line, portal: this.stage._openPortal(x, line, this.W * 1.15) };
+      this._fall(0);
+      this._vy = this.H * 2;
+    } else {
+      this.y = vp.t - 4;
+      this._fall(0);
+      this._vy = this.H * 4;
+    }
+    emit(this, 'catchup', { from, how: 'drop' });
     return 'drop';
+  }
+
+  /** Fly to x on platform p: straight there (with a little rise in the middle), over anything in the way. */
+  _do_fly(st, dt) {
+    if (!st.started) {
+      st.started = true;
+      st.x0 = this.x; st.y0 = this.y; st.air = 0;
+      const d = Math.hypot(st.x - st.x0, st.p.y - st.y0);
+      st.T = Math.max(0.6, Math.min(2.4, d / (this.H * 7)));
+      st.lift = Math.min(this.H * 1.5, d * 0.15);
+      this.facing = st.x >= this.x ? 1 : -1;
+      this.platform = null;
+      this._setActivity('flying');
+      this._play('fly');
+    }
+    st.air = Math.min(st.T, st.air + dt);
+    const k = st.air / st.T, e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;   // ease in and out
+    this.x = st.x0 + (st.x - st.x0) * e;
+    this.y = st.y0 + (st.p.y - st.y0) * e - Math.sin(Math.PI * k) * st.lift;
+    if (k < 1) return false;
+    this._land(st);
+    emit(this, 'land');
+    this._play('idle');
+    return true;
   }
 
   _do_call(st) { st.fn(); return true; }
@@ -1224,7 +1292,7 @@ export class PixelActor extends Base {
   }
 
   /** In the air, held, or on a wall: new orders wait until the character lands. */
-  _busy() { return this.activity === 'falling' || this.activity === 'dragged' || ['jump', 'climb'].includes(this._step?.type); }
+  _busy() { return this.activity === 'falling' || this.activity === 'dragged' || ['jump', 'climb', 'fly'].includes(this._step?.type); }
 
   /** Picked up by the pointer: dangle (the fall animation) and follow it. */
   _grab() {
@@ -1245,7 +1313,7 @@ export class PixelActor extends Base {
   _worldChanged(w) {
     if (!this._ready) return;
     if (!this._placed) return this._place(w);
-    if (['climbing', 'jumping', 'falling', 'dragged', 'leaving'].includes(this.activity) || this._step?.free || this.offstage) return this._remap(w);
+    if (['climbing', 'jumping', 'flying', 'falling', 'dragged', 'leaving'].includes(this.activity) || this._step?.free || this.offstage) return this._remap(w);
     // Stay on the same element; if it went away or moved from under us, fall.
     const p = this.platform && (this.platform.floor ? w.platformOf(null) : w.platformOf(this.platform.el));
     if (p && this.x >= p.x1 - 2 && this.x <= p.x2 + 2) { this.platform = p; this.y = p.y; }
@@ -1780,6 +1848,14 @@ export class PixelActor extends Base {
       }
       c.clone.style.transformOrigin = `${at.gx}px ${at.gy}px`;
       c.clone.style.transform = `translate(${snap(x)}px, ${snap(y)}px) rotate(${at.rot * k}deg)`;
+    }
+    if (this._emerge) {
+      // Coming out of a portal: the part of the box above the hole's line is cut away until it is all through
+      // (or something else happens to it on the way: picked up, say).
+      const out = this.activity !== 'falling', cut = out ? 0 : Math.min(this.H, this._emerge.line - T);
+      const clip = cut > 0 ? `inset(${snap(cut)}px 0 0 0)` : '';
+      if (clip !== (this._box.style.clipPath || '')) this._box.style.clipPath = clip;
+      if (cut <= 0) { const { portal } = this._emerge; this._emerge = null; setTimeout(() => portal.close(), 120); }
     }
     const tf = `translate(${L}px, ${T}px)`;
     if (tf !== this._tf) { this.style.transform = tf; this._tf = tf; }
