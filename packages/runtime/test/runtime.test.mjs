@@ -461,3 +461,60 @@ test('fly: lands exactly on the target spot, with a rise on the way', () => {
   assert.ok(steps / 60 <= 2.5, 'in at most about 2.4 s');
   assert.ok(minY >= card.y - 96 * 1.5 - 1, 'the rise is at most one and a half heights above the line');
 });
+
+test('follow: gets under the target, leaps at it overhead, routes or flies to another surface', () => {
+  const rule = { x1: 100, x2: 1160, y: 900 }, card = { x1: 100, x2: 440, y: 1110 }, high = { x1: 600, x2: 900, y: 300 };
+  const floor = { x1: 0, x2: 1280, y: 3000, floor: true };
+  const { a, w } = catching([rule, card, high, floor], rule, 300, { t: 0, b: 1200, l: 0, r: 1280 });
+  a._jumpTimes = () => ({ flightMs: 400, totalMs: 600 });
+
+  // Over the same surface, to the side: run under it.
+  let plan = a._chasePlan({ x: 700, y: 850 }, w);
+  assert.equal(plan[0].type, 'walk');
+  assert.equal(plan[0].p, rule);
+  assert.ok(Math.abs(plan[0].x - 700) < 1);
+
+  // Just overhead: leap high enough to reach it.
+  plan = a._chasePlan({ x: 310, y: 900 - 96 * 1.8 }, w);
+  assert.equal(plan[0].type, 'jump');
+  assert.equal(plan[0].p, rule, 'comes back down where it took off');
+  assert.ok(plan[0].lift >= 96 * 1.2, 'a big leap');
+
+  // Over a card below: hop down there.
+  plan = a._chasePlan({ x: 250, y: 1080 }, w);
+  assert.ok(plan.some((st) => st.type === 'jump' && st.p === card));
+
+  // Over a surface far above, out of reach: fly there.
+  plan = a._chasePlan({ x: 750, y: 250 }, w);
+  assert.equal(plan[0].type, 'fly');
+  assert.equal(plan[0].p, high);
+});
+
+test('follow: a catch within reach of the head ends the chase and resolves true', () => {
+  const rule = { x1: 100, x2: 1160, y: 900 };
+  const { a, w } = catching([rule], rule, 300, { t: 0, b: 1200, l: 0, r: 1280 });
+  let resolved = null;
+  a.facing = 1;
+  a.plan = [];
+  a._follow = { el: {}, within: 40, at: 0, resolve: (v) => (resolved = v) };
+  a._followPoint = () => ({ x: 600, y: 850 });
+  assert.equal(a._caught(w), false);
+  assert.ok(a._follow, 'still chasing when far');
+  a._followPoint = () => ({ x: 300 + 24, y: 900 - 58 });   // at the head
+  a._caught(w);
+  assert.equal(a._follow, null);
+  assert.equal(resolved, true);
+});
+
+test('goTo: flies when there is no way to walk there', () => {
+  const low = { x1: 100, x2: 1160, y: 2400 }, high = { x1: 600, x2: 900, y: 300 };
+  const { a, w } = catching([low, high], low, 300, { t: 0, b: 900, l: 0, r: 1280 });
+  a._busy = () => false;
+  globalThis.Element ??= class {};   // goTo tells elements from points
+  w.below = (x, y) => (y <= 300 ? high : low);
+  assert.equal(a.goTo({ x: 750, y: 299 }), true);
+  assert.equal(a.plan[0].type, 'fly');
+  assert.equal(a.plan[0].p, high);
+  a.can = (what) => what === 'jump';
+  assert.equal(a.goTo({ x: 750, y: 299 }), false, 'without flying it cannot get there');
+});
