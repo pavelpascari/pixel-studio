@@ -110,17 +110,19 @@ stage.world.invalidate();                                          // after movi
 
 | member | |
 |---|---|
-| `actor.goTo(element \| {x, y}, {then})` | Plan a route and go. `then`: `'idle'` (default), `'sit'`, or `'hide'` (only when the element is a `data-pixel-hide` spot: same as `hideBehind`). Returns false if there is no route. Orders given mid-jump, mid-climb or mid-fall wait until the character lands. |
+| `actor.goTo(element \| {x, y}, {then})` | Plan a route and go. `then`: `'idle'` (default), `'sit'`, or `'hide'` (only when the element is a `data-pixel-hide` spot: same as `hideBehind`). With no way to walk there, a character that can fly flies. Returns false if there is no way at all. Orders given mid-jump, mid-climb or mid-fall wait until the character lands. |
 | `actor.hideBehind(element)` | Go behind a `data-pixel-hide` element. |
 | `actor.perform(name, {ms})` | Play one of the bundle's own animations in place (a one-shot until it ends, a loop for `ms`, default 2400), then carry on. Waits if the character is in the air. Returns false for an unknown animation. |
 | `actor.say(text, ms)` | Show a speech bubble, placed with the bundle's `beak` or `head` attachment point. |
 | `actor.catchUp({fast})` | Come back into view now, the way `keep-in-view` does; `fast: true` as after a fast scroll (no flying). Returns `'run'`, `'fly'`, `'drop'` or `null` (nothing visible to stand on). |
 | `actor.shoo(from?)` | React (`honk`, `wave`, …) and run to the farthest reachable place on screen. Tapping a character does this. |
-| `actor.run(action, ...args)` | The orders above as promises, for scripts: `await actor.run('goTo', el, {then: 'sit'})`, `run('hideBehind', el)`, `run('perform', name, {ms})`, `run('shoo', from?)`, `run('pickUp', el)`, `run('drop', how)`, `run('exit', side)`, `run('enter', from)`. Resolves `true` once carried out (arrived, sitting, hidden, played), `false` if impossible or interrupted (a tap, a drag, another order to the same character). |
+| `actor.run(action, ...args)` | The orders above as promises, for scripts: `await actor.run('goTo', el, {then: 'sit'})`, `run('hideBehind', el)`, `run('perform', name, {ms})`, `run('shoo', from?)`, `run('pickUp', el)`, `run('drop', how)`, `run('exit', side)`, `run('enter', from)`, `run('follow', el, {within})`. Resolves `true` once carried out (arrived, sitting, hidden, played, caught), `false` if impossible or interrupted (a tap, a drag, another order to the same character). |
 | `actor.say(text, ms)` → Promise | Resolves when the bubble goes away. |
 | `actor.face('left' \| 'right' \| actor \| element)` | Turn to face a side or something on the page. |
 | `actor.face('viewer' \| 'away' \| 'side')` | For characters with views (a spec with `views`, see [figures.md](figures.md#views-the-same-character-from-other-angles)): turn toward the reader, turn its back, or back to the side. Plays the turn and resolves when it is done (`false` without that view). While facing the reader it idles, talks, sits and performs in that view (`idle@front`, …); before walking anywhere it turns back to the side by itself. `actor.view` is the current view, `actor.views` the ones it has. |
 | `actor.hurry(rate = 1.6)` | Hurry: animate and move `rate` times faster (up to 4; feet planted), run instead of walk, with the `rush` gait if the figure has one. `hurry(1)` to stop. Scene steps' `speed` uses it. |
+| `actor.follow(el, {within})` | Chase an element that moves (a toy on the reader's pointer, another character): it walks, runs, jumps, hops down, climbs or flies towards it, re-planning as it moves, and leaps at it when it is just overhead. It stops when its head comes within `within` px of the element's centre (default: 45% of its width), with a `pixel-catch` event; or on `stopFollowing()`, another order or a tap. `run('follow', el)` resolves true on the catch. While following it does not `keep-in-view`. |
+| `actor.stopFollowing()` | Stop following. |
 | `actor.pickUp(el)` | Walk to any element (a letter by a form, an icon) and pick it up: a copy, styled like it, rides at the `carry` point (else `beak`, `handR`, `head`, …); the original is hidden but keeps its space. `actor.carrying` is that element. |
 | `actor.drop('here' \| 'back')` | Put it down at its feet (the copy stays on the stage) or send it back to where it came from (the original reappears). |
 | `actor.exit('left' \| 'right' \| 'auto')` | Leave the screen by that edge: along a surface that reaches it, or with a leap from the end of one. Off screen it is hidden (`offstage` attribute); anything carried is delivered (`pixel-deliver` event; the original stays hidden). Undirected characters come back on their own after 5–9 s. |
@@ -160,6 +162,7 @@ with `pixel-`; `e.target` is the actor (or the stage).
 | actor | `pixel-land` | none | Landed from a jump or a fall. |
 | actor | `pixel-catchup` | `{from: {x, y}, how}` | Coming back into view (`keep-in-view`, `catchUp()`); `from` is where it was, `how` is `run`, `fly` or `drop`. |
 | actor | `pixel-pickup`, `pixel-deliver` | `{prop}` | Picked an element up; carried it off screen. |
+| actor | `pixel-catch` | `{target}` | `follow()` reached the element it was chasing. |
 | actor | `pixel-drop` | `{prop, how}` | Put it down (`here` or `back`). |
 | actor | `pixel-exit`, `pixel-enter` | none | Left the screen; came back. |
 | stage | `pixel-scenestep` | `{scene, step, path}` | A scene step starts. |
@@ -245,6 +248,7 @@ Steps run one after another. Each step does one thing:
 | `{"actor": a, "face": dir}` | turn: `left`, `right`, a cast name or a selector; `viewer`, `away` or `side` for characters with views (waits for the turn) | |
 | `{"actor": a, "shoo": true}` | startle and run off (or `"shoo": what` to run from) | |
 | `{"actor": a, "pickUp": selector}` | walk to the element and carry it | `speed` |
+| `{"actor": a, "follow": selector}` | chase the element until it catches it (see `follow()`) | `within`: how close, in px; `speed` |
 | `{"actor": a, "drop": true}` | put it down (`true` or `"here"`), or `"back"` where it came from | |
 | `{"actor": a, "exit": side}` | leave the screen: `left`, `right` or `auto`; carried things are delivered | `speed` |
 | `{"actor": a, "enter": from}` | come back: `left`, `right`, `top`, `auto`, or a selector to drop onto | `speed` |

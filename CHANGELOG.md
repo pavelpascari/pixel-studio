@@ -43,6 +43,11 @@ anything; each such change is listed under Upgrading.
   --anims stage`) keeps a `fly` animation, and `pixel import` maps one to the `fly` role.
 - **Runtime:** `drop-in="portal"` on a `<pixel-actor>` makes it drop in out of a portal that opens near the top of
   the screen, instead of falling from above it. Style the portal with `pixel-stage::part(portal)`.
+- **Runtime:** `actor.follow(el, {within})` chases an element that moves, such as a toy on the reader's pointer:
+  walking, running, jumping, hopping down, climbing or flying towards it, and leaping at it when it is overhead. It
+  ends with a `pixel-catch` event when the head reaches it; `run('follow', el)` resolves true then, and
+  `stopFollowing()` ends it early. Scenes can use it too: `{"actor": "goose", "follow": "#carrot"}`.
+- **Runtime:** `goTo` flies when there is no way to walk there, for a character that can fly, instead of giving up.
 - **Runtime:** `pixel-catchup` says how the character comes back: `detail.how` is `run`, `fly` or `drop`.
   `catchUp({fast: true})` comes back as after a fast scroll.
 

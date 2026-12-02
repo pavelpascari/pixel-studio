@@ -42,11 +42,11 @@
 // JS:  stage.actors, stage.pause(), stage.resume(), stage.paused, stage.world.invalidate(), stage.scrollSpeed;
 //      stage events 'pixel-fastscroll' {speed} and 'pixel-scrollsettle'
 //      actor.goTo(element | {x, y}, {then: 'sit' | 'hide' | 'idle'}), actor.hideBehind(el), actor.say(text, ms),
-//      actor.shoo(), actor.catchUp(), actor.activity; events on the actor: 'pixel-activity' {from, to}, 'pixel-land',
+//      actor.shoo(), actor.catchUp(), actor.follow(el, {within}), actor.stopFollowing(), actor.activity; events on the actor: 'pixel-activity' {from, to}, 'pixel-land',
 //      'pixel-arrive', 'pixel-tap' {count, pointerType}, 'pixel-burst' {count, rate, pointerType} (rage taps: it
 //      panics) and 'pixel-calm', 'pixel-grab' {pointerType} / 'pixel-throw' {vx, vy, pointerType} (picked up and
 //      let go by the reader), 'pixel-catchup', 'pixel-enter', 'pixel-exit', 'pixel-pickup' / 'pixel-drop' /
-//      'pixel-deliver' {prop} (a page element the character carries). Module: GESTURE, Gesture, throwVelocity.
+//      'pixel-deliver' {prop} (a page element the character carries), 'pixel-catch' {target} (follow() reached it). Module: GESTURE, Gesture, throwVelocity.
 //      Every event bubbles and is composed. Renamed in 0.2.0-alpha: the old names (tap, burst, actorstate, …,
 //      sceneevent, fastscroll, …) and actor.state still work for one alpha release.
 
@@ -158,7 +158,7 @@ export class Gesture {
 
 const FLAGS = ['surface', 'climbable', 'perch', 'hide', 'occluder', 'avoid'];
 const SELECTOR = FLAGS.map((f) => `[data-pixel-${f}]`).join(',');
-const ORDERS = ['goTo', 'hideBehind', 'perform', 'shoo', 'pickUp', 'drop', 'exit', 'enter'];
+const ORDERS = ['goTo', 'hideBehind', 'perform', 'shoo', 'pickUp', 'drop', 'exit', 'enter', 'follow'];
 const CARRY_POINTS = ['carry', 'beak', 'handR', 'hand', 'nose', 'head', 'top'];
 const ROLES = {
   idle: ['idle'], walk: ['walk', 'waddle', 'trot', 'travel'], run: ['run', 'trot', 'travel', 'walk', 'waddle'],
@@ -816,7 +816,10 @@ export class PixelActor extends Base {
 
   // ----- public API -----
 
-  /** Walk (jumping, dropping and climbing as needed) to an element's top or a point, then sit, hide or idle. */
+  /**
+   * Walk (jumping, dropping and climbing as needed) to an element's top or a point, then sit, hide or idle. With no
+   * way to walk there, a character that can fly flies.
+   */
   goTo(target, { then = 'idle' } = {}) {
     const w = this.stage?.world;
     if (!w || !this._ready) return false;
@@ -829,7 +832,8 @@ export class PixelActor extends Base {
     } else if (target && 'x' in target) { dest = w.below(target.x, target.y ?? 0); x = target.x; }
     if (!dest) return false;
     const last = then === 'sit' && this.can('sit') ? this._sitStep(dest) : { type: 'idle', ms: rand(1500, 3000) };
-    const path = this._route(dest, last.x ?? x, w);
+    // No way to walk there: fly, if it can.
+    const path = this._route(dest, last.x ?? x, w) ?? (this.can('fly') && this.platform ? [{ type: 'fly', p: dest, x: clampTo(dest, last.x ?? x, this.W * 0.3) }] : null);
     if (!path) return false;
     this.plan = [...path, last, { type: 'arrive' }];
     this._step = null;
@@ -924,6 +928,100 @@ export class PixelActor extends Base {
 
   /** What it is carrying (the page element it picked up), or null. */
   get carrying() { return this._carry?.el ?? null; }
+
+  /**
+   * Chase an element that moves (a carrot on the reader's pointer, another character): walk, run, jump, hop down,
+   * climb or fly towards it, re-planning as it moves, and leap at it when it is just overhead. Ends when the head
+   * comes within `within` px of the element's centre (a 'catch' event, {target}), or with stopFollowing(), another
+   * order or a tap. run('follow', el) resolves true on the catch, false otherwise.
+   */
+  follow(el, { within } = {}) {
+    if (!this._ready || this.offstage || !(el instanceof Element)) return false;
+    this._endFollow(false);
+    this._follow = { el, within: within ?? this.W * 0.45, at: 0, resolve: null };
+    this.plan = [];
+    if (!this._busy()) this._step = null;
+    return true;
+  }
+
+  /** Stop following (see follow()); an awaited run('follow') resolves false. */
+  stopFollowing() {
+    if (!this._follow) return false;
+    this._endFollow(false);
+    this.plan = this.plan.filter((st) => !st.follow);
+    if (this._step?.follow && !this._busy()) this._step = null;
+    return true;
+  }
+
+  _endFollow(caught) {
+    const f = this._follow;
+    if (!f) return;
+    this._follow = null;
+    this._boost(1, 'follow');
+    f.resolve?.(caught);
+  }
+
+  /** Where the followed element's centre is, in stage coordinates, or null if it is gone. */
+  _followPoint(w) {
+    const el = this._follow?.el;
+    if (!el?.isConnected) return null;
+    const r = el.getBoundingClientRect(), o = w.origin ?? { x: 0, y: 0 };
+    return r.width || r.height ? { x: r.left + scrollX - o.x + r.width / 2, y: r.top + scrollY - o.y + r.height / 2 } : null;
+  }
+
+  /** Caught it? Checked every frame, in the air too. True when the chase is over. */
+  _caught(w) {
+    const t = this._followPoint(w);
+    if (!t) { this._endFollow(false); return false; }
+    const hx = this.x + this.facing * this.W * 0.25, hy = this.y - this.H * 0.6;   // about where the head is
+    if (Math.hypot(t.x - hx, t.y - hy) > this._follow.within) return false;
+    const el = this._follow.el;
+    this.plan = this.plan.filter((st) => !st.follow);
+    if (this._step?.follow && !this._busy()) this._step = null;
+    this._endFollow(true);
+    emit(this, 'catch', { target: el });
+    return false;   // carry on this frame: a leap in progress still lands
+  }
+
+  /** Keep chasing: re-plan a few times a second (not mid-air), unless another order or a tap took over. */
+  _chase(w) {
+    const f = this._follow;
+    const mine = (st) => !st || st.follow || st.type === 'done';
+    if (!mine(this._step) || !this.plan.every(mine)) return this._endFollow(false);
+    if (this._busy() || this.activity === 'falling') return;
+    const now = performance.now();
+    if (this._step && now - f.at < 300) return;
+    f.at = now;
+    const t = this._followPoint(w);
+    if (!t) return this._endFollow(false);
+    const plan = this._chasePlan(t, w);
+    for (const st of plan) st.follow = true;
+    this.plan = [...plan, ...this.plan.filter((st) => st.type === 'done')];
+    this._step = null;
+  }
+
+  /** The next few steps towards point t. */
+  _chasePlan(t, w) {
+    const p = this.platform, H = this.H, W = this.W;
+    const under = w.below(t.x, t.y);
+    const wait = { type: 'idle', ms: 300 };
+    if (!p || !under) return [wait];
+    const head = this.y - H * 0.6;
+    this._boost(Math.hypot(t.x - this.x, t.y - head) > H * 3 ? 1.8 : 1.2, 'follow');
+    if (under === p || (t.y < p.y && t.y > p.y - H * 3 && t.x >= p.x1 && t.x <= p.x2)) {
+      // On this surface, or just above it: get under it, then leap at it.
+      const dx = t.x - this.x;
+      if (Math.abs(dx) < W * 0.6 && t.y < head && head - t.y < H * 2 && this.can('jump')) {
+        this.facing = dx >= 0 ? 1 : -1;
+        return [{ type: 'jump', p, x: clampTo(p, this.x + dx * 0.5, W * 0.2), lift: Math.max(H * 0.3, head - t.y + H * 0.2) }, wait];
+      }
+      return [{ type: 'walk', x: clampTo(p, t.x, W * 0.3), run: Math.abs(dx) > W, p }, wait];
+    }
+    const path = this._route(under, t.x, w, true);
+    if (path) return [...path.slice(0, 2), wait];
+    if (this.can('fly')) return [{ type: 'fly', p: under, x: clampTo(under, t.x, W * 0.3) }, wait];
+    return [wait];
+  }
 
   /**
    * Walk over to an element (any element: a letter beside a form, an icon) and pick it up. A copy rides at
@@ -1107,6 +1205,8 @@ export class PixelActor extends Base {
       const start = () => {
         if (this._pendingOrder?.start === start) this._pendingOrder = null;
         if (!this[action](...args)) return resolve(false);
+        // Following has no arrival: it ends when it catches the element (true) or stops (false).
+        if (action === 'follow') { this._follow.resolve = resolve; return; }
         // Done on arrival: before the closing rest (idle, sit, hide), not after it.
         const step = { type: 'done' };
         const rest = this.plan.findLastIndex((st) => ['idle', 'sit', 'hide'].includes(st.type));
@@ -1185,7 +1285,7 @@ export class PixelActor extends Base {
    * Checked a few times a second and whenever scrolling settles; never in the middle of a fast scroll.
    */
   _checkInView(w, settled = false, fast = false) {
-    if (!this.hasAttribute('keep-in-view') || this.offstage || this.activity === 'leaving' || this._step?.free || !this._ready || !this._placed || this._still || this._busy() || (this._catching ?? 0) > performance.now()) return;
+    if (!this.hasAttribute('keep-in-view') || this._follow || this.offstage || this.activity === 'leaving' || this._step?.free || !this._ready || !this._placed || this._still || this._busy() || (this._catching ?? 0) > performance.now()) return;
     const now = performance.now();
     if (!settled && now - (this._lastViewCheck ?? 0) < 300) return;
     this._lastViewCheck = now;
@@ -1285,7 +1385,7 @@ export class PixelActor extends Base {
    * and comes back by itself. A character just wandering (or a directed one waiting for orders) can wait.
    */
   _needsLoop() {
-    if (this.hasAttribute('keep-in-view') || (this.offstage && !this.directed) || !this._placed || this._busy()) return true;
+    if (this.hasAttribute('keep-in-view') || this._follow || (this.offstage && !this.directed) || !this._placed || this._busy()) return true;
     if (this._pending || this._orders.length || this._sayUntil || this._turning) return true;
     const steps = this._step ? [this._step, ...this.plan] : this.plan;
     return this.directed ? steps.some((st) => st.type !== 'idle') : steps.some((st) => st.type === 'arrive');
@@ -1406,6 +1506,7 @@ export class PixelActor extends Base {
     if (placeOnly || this._still) return;
     if (this.activity === 'dragged') return;
     this._checkInView(w);
+    if (this._follow && this._caught(w)) return;
     if (this.activity === 'falling') return this._fallStep(dt, w);
     // Riding a moving surface: carried along with it; off its end, fall.
     if (this.platform?.animated) {
@@ -1415,6 +1516,7 @@ export class PixelActor extends Base {
     }
     if (this._pending && !this._busy()) { const run = this._pending; this._pending = null; run(); }
     this._sweepOrders();
+    if (this._follow) this._chase(w);
     if (this.offstage) {
       while (this.plan[0]?.type === 'done') this._do_done(this.plan.shift());
       if (!this.directed && this._returnAt && performance.now() > this._returnAt) this.enter('auto');
@@ -1545,7 +1647,7 @@ export class PixelActor extends Base {
       this.facing = st.x >= this.x ? 1 : -1;
       st.waitEnd = this._play('jump', { once: true });
       this._setActivity('jumping');
-      const lift = Math.max(this.H * 0.3, 8);
+      const lift = st.lift ?? Math.max(this.H * 0.3, 8);
       st.arc = jumpArc(this.x, this.y, st.x, st.p.y, lift, j.flightMs / 1000);
       st.arc.y1 = st.p.y;
       st.x0 = this.x; st.y0 = this.y; st.air = 0;
@@ -1886,7 +1988,7 @@ export class PixelActor extends Base {
 }
 
 // An order from the page or a scene wakes an idle stage (the character may be off-screen).
-for (const name of ['goTo', 'hideBehind', 'perform', 'say', 'face', 'pickUp', 'drop', 'exit', 'enter', 'shoo', 'catchUp', 'run']) {
+for (const name of ['goTo', 'hideBehind', 'perform', 'say', 'face', 'pickUp', 'drop', 'exit', 'enter', 'shoo', 'catchUp', 'follow', 'run']) {
   const order = PixelActor.prototype[name];
   PixelActor.prototype[name] = function (...args) { if (this.isConnected) this.stage?._wake?.(); return order.apply(this, args); };
 }
@@ -1906,9 +2008,9 @@ function clampTo(p, x, margin) {
 //     {"together": [{"actor": "goose", "say": "honk?"}, {"actor": "moss", "perform": "think", "ms": 2000}]},
 //     {"wait": 500}, {"waitFor": "tap", "on": "moss"}, {"emit": "chapter-2"} ] }
 
-const SCENE_ACTIONS = ['goTo', 'hideBehind', 'perform', 'say', 'shoo', 'face', 'pickUp', 'drop', 'exit', 'enter'];
+const SCENE_ACTIONS = ['goTo', 'hideBehind', 'perform', 'say', 'shoo', 'face', 'pickUp', 'drop', 'exit', 'enter', 'follow'];
 const SCENE_FLOW = ['wait', 'together', 'waitFor', 'emit'];
-const SCENE_EXTRA = { goTo: ['then', 'at', 'speed'], hideBehind: ['speed'], pickUp: ['speed'], exit: ['speed'], enter: ['speed'], perform: ['ms'], say: ['ms'], waitFor: ['on', 'timeout'], emit: ['detail'] };
+const SCENE_EXTRA = { goTo: ['then', 'at', 'speed'], hideBehind: ['speed'], pickUp: ['speed'], follow: ['within', 'speed'], exit: ['speed'], enter: ['speed'], perform: ['ms'], say: ['ms'], waitFor: ['on', 'timeout'], emit: ['detail'] };
 const SCENE_COMMON = ['actor', 'async', 'note'];
 
 /** Check a scene. Returns [{path, message}]; empty when it can be played. `castNames` lists the actors it may use. */
@@ -1955,6 +2057,8 @@ export function checkScene(scene, castNames = null) {
     if (kind === 'shoo' && v !== true && typeof v !== 'string') err(`${p}.shoo`, 'true, or what to run from (a selector or cast name)');
     if (kind === 'face' && typeof v !== 'string') err(`${p}.face`, '"left", "right", "viewer", "away", "side", a cast name or a selector');
     if (kind === 'pickUp' && typeof v !== 'string') err(`${p}.pickUp`, 'a selector for the element to pick up');
+    if (kind === 'follow' && typeof v !== 'string') err(`${p}.follow`, 'a selector for the element to chase');
+    if (kind === 'follow' && st.within != null && !(typeof st.within === 'number' && st.within > 0)) err(`${p}.within`, 'within is how close, in px: a number above 0');
     if (kind === 'drop' && v !== true && v !== 'here' && v !== 'back') err(`${p}.drop`, 'true or "here" (at its feet), or "back" (where it came from)');
     if (kind === 'exit' && !['left', 'right', 'auto'].includes(v)) err(`${p}.exit`, '"left", "right" or "auto" (the nearer edge)');
     if (kind === 'enter' && typeof v !== 'string') err(`${p}.enter`, '"left", "right", "top", "auto", or a selector to drop onto');
@@ -2020,6 +2124,7 @@ export async function runScene(scene, env) {
     if ('perform' in st) return a.run('perform', st.perform, st.ms != null ? { ms: st.ms } : undefined);
     if ('shoo' in st) return a.run('shoo', ...(st.shoo === true ? [] : [target(st.shoo)].filter(Boolean)));
     if ('pickUp' in st) { const el = env.element(st.pickUp); return el ? a.run('pickUp', el) : false; }
+    if ('follow' in st) { const el = env.element(st.follow); return el ? a.run('follow', el, st.within != null ? { within: st.within } : {}) : false; }
     if ('drop' in st) return a.run('drop', st.drop === true ? 'here' : st.drop);
     if ('exit' in st) return a.run('exit', st.exit);
     if ('enter' in st) return a.run('enter', ['left', 'right', 'top', 'auto'].includes(st.enter) ? st.enter : env.element(st.enter) ?? 'top');
