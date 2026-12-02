@@ -39,6 +39,8 @@ anything; each such change is listed under Upgrading.
   gone too far for it to run, up or down, if its bundle has a `fly` animation. After a fast scroll it still drops
   in from the top of the screen. `fly` is a new behaviour, on by default; leave it out of `behaviours` to keep the
   old way.
+- **Engine:** a bundle cut down to what `<pixel-stage>` plays (`"stage"` in `selectAnimations`, `pixel bundle
+  --anims stage`) keeps a `fly` animation, and `pixel import` maps one to the `fly` role.
 - **Runtime:** `drop-in="portal"` on a `<pixel-actor>` makes it drop in out of a portal that opens near the top of
   the screen, instead of falling from above it. Style the portal with `pixel-stage::part(portal)`.
 - **Runtime:** `pixel-catchup` says how the character comes back: `detail.how` is `run`, `fly` or `drop`.

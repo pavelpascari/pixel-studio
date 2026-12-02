@@ -46,8 +46,8 @@ imports `pixel-sprite.js`, so a page with a stage loads both.
 | File | Raw | gzip | brotli |
 |---|--:|--:|--:|
 | `pixel-sprite.js` | 48.6 KB | 16.1 KB | 14.1 KB |
-| `pixel-stage.js` | 104.0 KB | 33.3 KB | 28.9 KB |
-| both (a page with `<pixel-stage>`) | 152.6 KB | 49.3 KB | 43.0 KB |
+| `pixel-stage.js` | 108.1 KB | 34.5 KB | 30.0 KB |
+| both (a page with `<pixel-stage>`) | 156.7 KB | 50.6 KB | 44.1 KB |
 <!-- /gen -->
 
 The example characters as built for the demos (16, 32 and 64 px, every view, every skin: `buildBundle`'s defaults, or
@@ -81,9 +81,9 @@ against the first row, the demo build; `pixel bundle` without `--views` ships th
 |---|--:|--:|--:|--:|--:|--:|
 | `--views all` (as built for the demos) | 42 | 160.2 KB | 104.9 KB | 102.8 KB |  | 7.9 MB (64 px) |
 | (default: `--res 16,32,64`, side view only) | 17 | 83.4 KB | 56.8 KB | 55.3 KB | 46% | 3.2 MB (64 px) |
-| `--anims stage` | 14 | 68.6 KB | 47.0 KB | 45.7 KB | 55% | 2.6 MB (64 px) |
+| `--anims stage` | 15 | 72.5 KB | 49.7 KB | 48.3 KB | 53% | 2.8 MB (64 px) |
 | `--anims idle,waddle,honk` | 5 | 24.2 KB | 16.4 KB | 15.8 KB | 84% | 0.8 MB (64 px) |
-| `--views all --anims stage` | 37 | 138.7 KB | 91.1 KB | 89.2 KB | 13% | 6.9 MB (64 px) |
+| `--views all --anims stage` | 38 | 142.7 KB | 93.8 KB | 91.9 KB | 11% | 7.1 MB (64 px) |
 | `--res 32 --views all` | 42 | 48.4 KB | 25.2 KB | 23.5 KB | 76% | 2.0 MB (32 px) |
 | `--res 32` | 17 | 25.0 KB | 15.0 KB | 13.7 KB | 86% | 0.8 MB (32 px) |
 | `--res 32 --anims idle,waddle,honk` | 5 | 7.4 KB | 4.6 KB | 4.2 KB | 96% | 0.2 MB (32 px) |
