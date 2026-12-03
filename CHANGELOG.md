@@ -34,6 +34,10 @@ anything; each such change is listed under Upgrading.
 
 ## [Unreleased]
 
+## [0.2.0-alpha.7] - 2026-12-03
+
+A character chasing something with `follow()` jumps down and flies up to reach it, instead of pacing one surface.
+
 ### Fixed
 
 - **Runtime:** `follow()` no longer gets stuck on one surface. When a step ended, the chase planned its first step again (the
