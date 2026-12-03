@@ -990,7 +990,10 @@ export class PixelActor extends Base {
     if (!mine(this._step) || !this.plan.every(mine)) return this._endFollow(false);
     if (this._busy() || this.activity === 'falling') return;
     const now = performance.now();
-    if (this._step && now - f.at < 300) return;
+    // A few times a second, or when the plan has run out. Not whenever a step ends: between the walk to a takeoff and
+    // the jump there is no current step for a frame, and a new plan would start with the same walk, forever.
+    const going = this._step || this.plan.some((st) => st.follow && st.type !== 'idle');
+    if (going && now - f.at < 300) return;
     f.at = now;
     const t = this._followPoint(w);
     if (!t) return this._endFollow(false);
@@ -1007,15 +1010,19 @@ export class PixelActor extends Base {
     const wait = { type: 'idle', ms: 300 };
     if (!p || !under) return [wait];
     const head = this.y - H * 0.6;
-    this._boost(Math.hypot(t.x - this.x, t.y - head) > H * 3 ? 1.8 : 1.2, 'follow');
+    this._boost(Math.hypot(t.x - this.x, t.y - head) > H * 3 ? 2.4 : 1.8, 'follow');   // keen: faster the further it is
     if (under === p || (t.y < p.y && t.y > p.y - H * 3 && t.x >= p.x1 && t.x <= p.x2)) {
-      // On this surface, or just above it: get under it, then leap at it.
-      const dx = t.x - this.x;
+      // On this surface, or just above it: get under it, then leap at it; too high to leap, fly up to it (and fall
+      // back down if it has moved).
+      const dx = t.x - this.x, dir = dx >= 0 ? 1 : -1;
       if (Math.abs(dx) < W * 0.6 && t.y < head && head - t.y < H * 2 && this.can('jump')) {
-        this.facing = dx >= 0 ? 1 : -1;
+        this.facing = dir;
         return [{ type: 'jump', p, x: clampTo(p, this.x + dx * 0.5, W * 0.2), lift: Math.max(H * 0.3, head - t.y + H * 0.2) }, wait];
       }
-      return [{ type: 'walk', x: clampTo(p, t.x, W * 0.3), run: Math.abs(dx) > W, p }, wait];
+      if (head - t.y >= H * 2 && Math.abs(dx) < W * 3 && this.can('fly')) {
+        return [{ type: 'fly', x: t.x - dir * W * 0.25, y: t.y + H * 0.6 }, wait];
+      }
+      return [{ type: 'walk', x: clampTo(p, t.x, W * 0.3), run: Math.abs(dx) > W * 0.4, p }, wait];
     }
     const path = this._route(under, t.x, w, true);
     if (path) return [...path.slice(0, 2), wait];
@@ -1353,12 +1360,16 @@ export class PixelActor extends Base {
     return 'drop';
   }
 
-  /** Fly to x on platform p: straight there (with a little rise in the middle), over anything in the way. */
+  /**
+   * Fly to x on platform p: straight there (with a little rise in the middle), over anything in the way. Without p,
+   * to the point (x, y) in the air, and then fall to whatever is below.
+   */
   _do_fly(st, dt) {
+    const y1 = st.p ? st.p.y : st.y;
     if (!st.started) {
       st.started = true;
       st.x0 = this.x; st.y0 = this.y; st.air = 0;
-      const d = Math.hypot(st.x - st.x0, st.p.y - st.y0);
+      const d = Math.hypot(st.x - st.x0, y1 - st.y0);
       st.T = Math.max(0.6, Math.min(2.4, d / (this.H * 7)));
       st.lift = Math.min(this.H * 1.5, d * 0.15);
       this.facing = st.x >= this.x ? 1 : -1;
@@ -1369,8 +1380,9 @@ export class PixelActor extends Base {
     st.air = Math.min(st.T, st.air + dt);
     const k = st.air / st.T, e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;   // ease in and out
     this.x = st.x0 + (st.x - st.x0) * e;
-    this.y = st.y0 + (st.p.y - st.y0) * e - Math.sin(Math.PI * k) * st.lift;
+    this.y = st.y0 + (y1 - st.y0) * e - (st.p ? Math.sin(Math.PI * k) * st.lift : 0);   // into the air: straight there
     if (k < 1) return false;
+    if (!st.p) { this._fall(0); return true; }
     this._land(st);
     emit(this, 'land');
     this._play('idle');
@@ -1587,8 +1599,8 @@ export class PixelActor extends Base {
     return false;
   }
 
-  /** In a hurry, a figure with a "rush" gait (wings going, neck out) uses it to run. */
-  _runRole() { return this._hurry && this.anims.rush ? 'rush' : 'run'; }
+  /** In a hurry or chasing something (follow()), a figure with a "rush" gait (wings going, neck out) uses it to run. */
+  _runRole() { return (this._hurry || this._follow) && this.anims.rush ? 'rush' : 'run'; }
 
   _do_pickup(st) {
     if (!st.started) {
@@ -1857,8 +1869,11 @@ export class PixelActor extends Base {
       for (const l of this._links(p, w)) {
         const start = l.kind === 'drop' ? l.edge : l.kind === 'jump' ? l.takeoff : l.baseX;
         const arrive = l.kind === 'drop' ? l.edge : l.kind === 'jump' ? l.land : null;
-        const cost = here.cost + Math.abs(start - here.x) + actionCost[l.kind] + (l.kind === 'climb' ? p.y - l.to.y : 0);
         const ax = arrive ?? (l.side === 'left' ? l.to.x1 + this.W * 0.45 : l.to.x2 - this.W * 0.45);
+        // Arriving on the destination, the walk from there to x counts too: of two ways down, take the one that lands
+        // nearer where it is going, not the one nearer where it stands.
+        const cost = here.cost + Math.abs(start - here.x) + actionCost[l.kind] + (l.kind === 'climb' ? p.y - l.to.y : 0) +
+          (l.to === dest ? Math.abs(ax - x) : 0);
         if (!best.has(l.to) || cost < best.get(l.to).cost) { best.set(l.to, { cost, x: ax, prev: p, link: l }); open.push(l.to); }
       }
     }
