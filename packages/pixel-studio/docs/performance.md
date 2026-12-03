@@ -46,8 +46,8 @@ imports `pixel-sprite.js`, so a page with a stage loads both.
 | File | Raw | gzip | brotli |
 |---|--:|--:|--:|
 | `pixel-sprite.js` | 48.6 KB | 16.1 KB | 14.1 KB |
-| `pixel-stage.js` | 113.2 KB | 35.9 KB | 31.1 KB |
-| both (a page with `<pixel-stage>`) | 161.8 KB | 52.0 KB | 45.2 KB |
+| `pixel-stage.js` | 114.3 KB | 36.3 KB | 31.5 KB |
+| both (a page with `<pixel-stage>`) | 162.9 KB | 52.4 KB | 45.6 KB |
 <!-- /gen -->
 
 The example characters as built for the demos (16, 32 and 64 px, every view, every skin: `buildBundle`'s defaults, or

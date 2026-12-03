@@ -36,15 +36,15 @@ anything; each such change is listed under Upgrading.
 
 ### Fixed
 
-- `follow()` no longer gets stuck on one surface. When a step ended, the chase planned its first step again (the
+- **Runtime:** `follow()` no longer gets stuck on one surface. When a step ended, the chase planned its first step again (the
   walk to the edge), so a character never got to the jump down. It now carries on with its plan between re-plans.
-- Routes pick the way down that lands nearer the destination, not the one nearer where the character stands.
+- **Runtime:** Routes pick the way down that lands nearer the destination, not the one nearer where the character stands.
 
 ### Changed
 
-- `follow()`: a target too high to leap at is flown up to (when the figure can fly), and the character falls back
+- **Runtime:** `follow()`: a target too high to leap at is flown up to (when the figure can fly), and the character falls back
   down if it moves away. Chasing is quicker, and a figure with a `rush` gait uses it.
-- The `fly` step can fly to a point in the air (`{type: 'fly', x, y}`, no `p`) and then falls to what is below.
+- **Runtime:** The `fly` step can fly to a point in the air (`{type: 'fly', x, y}`, no `p`) and then falls to what is below.
 
 ## [0.2.0-alpha.6] - 2026-12-02
 
