@@ -518,3 +518,40 @@ test('goTo: flies when there is no way to walk there', () => {
   a.can = (what) => what === 'jump';
   assert.equal(a.goTo({ x: 750, y: 299 }), false, 'without flying it cannot get there');
 });
+
+test('follow: heads down towards the carrot, and carries on with the plan when a step ends', () => {
+  // On the form's rule, the carrot over a rule below and to the right. When the first step (the walk to the edge)
+  // ends there is no current step for a frame; re-planning then would start with that walk again, forever.
+  const upper = { x1: 114, x2: 712, y: 2712 }, lower = { x1: 114, x2: 1166, y: 3067 };
+  const { a, w } = catching([upper, lower], upper, 205, { t: 2400, b: 3300, l: 0, r: 1280 });
+  a._jumpTimes = () => ({ flightMs: 400, totalMs: 600 });
+  a._follow = { el: {}, within: 40, at: 0, resolve: null };
+  a._followPoint = () => ({ x: 1000, y: 2990 });
+  a._step = null;
+  a.plan = [];
+  a._chase(w);
+  const [first, second] = a.plan;
+  assert.equal(first.type, 'walk');
+  assert.ok(first.x > 600, 'it goes down at the end nearer the carrot, not the end nearer itself');
+  assert.ok(second.p === lower, 'and then down onto the lower rule');
+  a.plan.shift();   // the first step, just finished
+  a._chase(w);
+  assert.equal(a.plan[0], second, 'the next step is still next, not a new walk to the edge');
+});
+
+test('follow: too high to leap, it flies up to the target, then falls back down', () => {
+  const rule = { x1: 100, x2: 1160, y: 900 }, floor = { x1: 0, x2: 1280, y: 3000, floor: true };
+  const { a, w } = catching([rule, floor], rule, 300, { t: 0, b: 1200, l: 0, r: 1280 });
+  a._jumpTimes = () => ({ flightMs: 400, totalMs: 600 });
+  const t = { x: 360, y: 900 - 96 * 3.5 };
+  const [fly] = a._chasePlan(t, w);
+  assert.equal(fly.type, 'fly');
+  assert.equal(fly.p, undefined, 'to a point in the air, not a surface');
+  // It flies there with its head at the target, and starts to fall once it arrives.
+  let fell = false;
+  a._fall = () => { fell = true; };
+  const st = { ...fly, t: 0 };
+  for (let i = 0; i < 1000 && !a._do_fly(st, 1 / 60); i++);
+  assert.ok(Math.hypot(a.x + 96 * 0.25 - t.x, a.y - 96 * 0.6 - t.y) < 1, 'head at the target');
+  assert.ok(fell, 'then it falls');
+});
